@@ -1,6 +1,5 @@
 [tool.black]
 line-length = 79
-skip-numeric-underscore-normalization = 1
 
 [tool.isort]
 multi_line_output = 3
@@ -9,3 +8,8 @@ force_grid_wrap = 0
 use_parentheses = "True"
 line_length = 79
 skip_glob="**/migrations/**"
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "src.octotest.settings"
+python_files = ["test_*.py"]
+pythonpath = ["."]
+addopts = "-q"
