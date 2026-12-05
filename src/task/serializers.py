@@ -11,15 +11,9 @@ class CoordinatesSerializer(serializers.Serializer):
 
 
 class ConnectorSerializer(serializers.ModelSerializer):
-    power = serializers.SerializerMethodField()
-
     class Meta:
         model = Connector
         fields = ["power", "standard"]
-
-    def get_power(self, obj: Connector) -> int:
-        """Power in whole kW, as required by the contract."""
-        return int(round(obj.power_kw))
 
 
 class EVSESerializer(serializers.ModelSerializer):
@@ -32,6 +26,8 @@ class EVSESerializer(serializers.ModelSerializer):
 
 class LocationSummarySerializer(serializers.ModelSerializer):
     coordinates = CoordinatesSerializer(source="*")
+    operator_reference = serializers.CharField(source="operator.reference")
+    country_reference = serializers.CharField(source="country.reference")
     number_of_evses = serializers.IntegerField()
 
     class Meta:
@@ -47,6 +43,8 @@ class LocationSummarySerializer(serializers.ModelSerializer):
 
 class LocationDetailSerializer(serializers.ModelSerializer):
     coordinates = CoordinatesSerializer(source="*")
+    operator_reference = serializers.CharField(source="operator.reference")
+    country_reference = serializers.CharField(source="country.reference")
     evses = EVSESerializer(many=True, read_only=True)
 
     class Meta:

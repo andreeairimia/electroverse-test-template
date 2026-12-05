@@ -13,7 +13,7 @@ urlpatterns = [
         name="location-list",
     ),
     re_path(
-        r"^locations/(?P<location_reference>[^/]+)/?$",
+        r"^location/(?P<location_reference>[^/]+)/?$",
         views.LocationDetailView.as_view(),
         name="location-detail",
     ),

@@ -4,10 +4,12 @@ from typing import Any
 
 from django.db.models import Count, QuerySet
 from django.http import Http404
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from src.task.filters import LocationFilter
 from src.task.models import Location
 from src.task.serializers import (
     LocationDetailSerializer,
@@ -19,15 +21,13 @@ class LocationListView(generics.GenericAPIView):
     """``GET /api/v1/locations`` - every location, summarised."""
 
     serializer_class = LocationSummarySerializer
-    filterset_fields = {
-        "country_reference": ["exact"],
-        "operator_reference": ["exact"],
-    }
-    ordering_fields = ["external_id", "postal_code", "number_of_evses"]
-    ordering = ["external_id"]
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = LocationFilter
 
     def get_queryset(self) -> QuerySet[Location]:
-        return Location.objects.annotate(number_of_evses=Count("evses"))
+        return Location.objects.select_related("operator", "country").annotate(
+            number_of_evses=Count("evses")
+        )
 
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         queryset = self.filter_queryset(self.get_queryset())
@@ -36,7 +36,7 @@ class LocationListView(generics.GenericAPIView):
 
 
 class LocationDetailView(generics.RetrieveAPIView):
-    """``GET /api/v1/locations/<location_reference>`` - one location."""
+    """``GET /api/v1/location/<location_reference>`` - one location."""
 
     serializer_class = LocationDetailSerializer
     lookup_field = "external_id"

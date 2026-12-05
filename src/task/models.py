@@ -1,68 +1,72 @@
 """Database models for charge point locations.
 
     Location -> EVSE -> Connector
-
-A ``Location`` is a street address, an ``EVSE`` is one charge point at
-that address, and a ``Connector`` is a plug on that charge point.
 """
-
-from decimal import Decimal
 
 from django.db import models
 
 
+class Operator(models.Model):
+    """A charge point operator reference (source ``party_id``)."""
+
+    reference = models.CharField(max_length=64, unique=True)
+
+    def __str__(self) -> str:
+        return self.reference
+
+
+class Country(models.Model):
+    """A country we have locations in."""
+
+    reference = models.CharField(max_length=10, unique=True)
+
+    class Meta:
+        verbose_name_plural = "countries"
+
+    def __str__(self) -> str:
+        return self.reference
+
+
 class Location(models.Model):
-    """A charge point location, identified by the upstream ``id``."""
+    """A charge point location, identified by the source ``id``."""
 
     external_id = models.CharField(max_length=100, unique=True)
-    name = models.CharField(max_length=255)
-    address = models.CharField(max_length=255)
-    city = models.CharField(max_length=100)
     postal_code = models.CharField(max_length=20)
-    country_reference = models.CharField(max_length=2)
-    operator_reference = models.CharField(max_length=20)
-    latitude = models.DecimalField(max_digits=9, decimal_places=6)
-    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    operator = models.ForeignKey(
+        Operator, on_delete=models.PROTECT, related_name="locations"
+    )
+    country = models.ForeignKey(
+        Country, on_delete=models.PROTECT, related_name="locations"
+    )
+    latitude = models.FloatField()
+    longitude = models.FloatField()
     last_updated = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["external_id"]
-        indexes = [
-            models.Index(fields=["country_reference", "operator_reference"]),
-        ]
 
     def __str__(self) -> str:
-        return f"{self.external_id} ({self.name})"
+        return self.external_id
 
     @property
     def coordinates(self) -> dict[str, float]:
-        return {
-            "lat": float(self.latitude),
-            "lon": float(self.longitude),
-        }
+        return {"lat": self.latitude, "lon": self.longitude}
 
 
 class EVSE(models.Model):
     """One charge point at a location, holding one or more connectors."""
 
-    class Status(models.TextChoices):
-        AVAILABLE = "AVAILABLE"
-        OCCUPIED = "OCCUPIED"
-        OUT_OF_SERVICE = "OUT_OF_SERVICE"
-        UNKNOWN = "UNKNOWN"
-
     location = models.ForeignKey(
         Location, on_delete=models.CASCADE, related_name="evses"
     )
-    #: Upstream ``uid``. This is the only identifier that is unique within
-    #: a location; ``physical_reference`` can be shared by several EVSEs.
+    # Source unique ``uid``. ``physical_reference`` can be shared by several EVSEs.
     uid = models.CharField(max_length=100)
     physical_identifier = models.CharField(max_length=100)
     status = models.CharField(
-        max_length=20, choices=Status.choices, default=Status.UNKNOWN
-    )
+        max_length=50, default="UNKNOWN"
+    )  # source value, e.g. CHARGING
 
     class Meta:
         ordering = ["uid"]
@@ -80,30 +84,16 @@ class EVSE(models.Model):
 class Connector(models.Model):
     """A single plug on an EVSE."""
 
-    class Standard(models.TextChoices):
-        TYPE2 = "TYPE2"
-        CCS = "CCS"
-        CHADEMO = "CHADEMO"
-        TESLA = "TESLA"
-
     evse = models.ForeignKey(
         EVSE, on_delete=models.CASCADE, related_name="connectors"
     )
-    #: Zero-based index in the source document, used for stable upserts.
-    position = models.PositiveSmallIntegerField()
-    standard = models.CharField(max_length=20, choices=Standard.choices)
-    power_kw = models.DecimalField(
-        max_digits=7, decimal_places=2, default=Decimal("0")
-    )
+    standard = models.CharField(
+        max_length=50
+    )  # source value, e.g. IEC_62196_T2
+    power = models.PositiveIntegerField(default=0)
 
     class Meta:
-        ordering = ["position"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["evse", "position"],
-                name="uniq_connector_position_per_evse",
-            )
-        ]
+        ordering = ["id"]
 
     def __str__(self) -> str:
-        return f"{self.get_standard_display()} {self.power_kw} kW"
+        return f"{self.standard} {self.power} kW"

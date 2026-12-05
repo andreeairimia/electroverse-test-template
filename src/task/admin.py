@@ -1,6 +1,7 @@
 from django.contrib import admin
+from django.db.models import Count
 
-from src.task.models import EVSE, Connector, Location
+from src.task.models import EVSE, Connector, Country, Location, Operator
 
 
 class ConnectorInline(admin.TabularInline):
@@ -11,20 +12,40 @@ class ConnectorInline(admin.TabularInline):
 class EVSEInline(admin.TabularInline):
     model = EVSE
     extra = 0
+    show_change_link = True
+
+
+@admin.register(Operator)
+class OperatorAdmin(admin.ModelAdmin):
+    list_display = ("reference", "location_count")
+    search_fields = ("reference",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(_n=Count("locations"))
+
+    @admin.display(ordering="_n", description="Locations")
+    def location_count(self, obj):
+        return obj._n
+
+
+@admin.register(Country)
+class CountryAdmin(OperatorAdmin):
+    list_display = ("reference", "location_count")
+    search_fields = ("reference",)
 
 
 @admin.register(Location)
 class LocationAdmin(admin.ModelAdmin):
     list_display = (
         "external_id",
-        "name",
-        "city",
         "postal_code",
-        "country_reference",
-        "operator_reference",
+        "operator",
+        "country",
+        "created_at",
+        "updated_at",
     )
-    list_filter = ("country_reference", "operator_reference")
-    search_fields = ("external_id", "name", "postal_code", "address")
+    list_filter = ("country", "operator")
+    search_fields = ("external_id", "postal_code")
     inlines = [EVSEInline]
 
 
@@ -38,5 +59,5 @@ class EVSEAdmin(admin.ModelAdmin):
 
 @admin.register(Connector)
 class ConnectorAdmin(admin.ModelAdmin):
-    list_display = ("standard", "power_kw", "position", "evse")
+    list_display = ("standard", "power", "evse")
     list_filter = ("standard",)

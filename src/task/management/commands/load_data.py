@@ -29,18 +29,8 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         path = Path(options["file"])
         try:
-            stats = ingest(path)
+            ingest(path)
         except IngestionError as exc:
             raise CommandError(str(exc)) from exc
 
-        style = (
-            self.style.WARNING
-            if stats.locations_failed
-            else self.style.SUCCESS
-        )
-        self.stdout.write(style(stats.summary()))
-        for error in stats.errors:
-            self.stderr.write(f"  {error}")
-
-        if stats.locations_created + stats.locations_updated == 0:
-            raise CommandError("No locations could be ingested.")
+        self.stdout.write(self.style.SUCCESS(f"Processed {path}"))
