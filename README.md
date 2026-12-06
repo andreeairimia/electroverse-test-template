@@ -14,6 +14,9 @@ make manage ARGS="createsuperuser"        # for /admin
 make manage ARGS="load_data"              # or: load_data --file path/to/file.json
 ```
 
+`load_data` defaults to `octotest/settings.DATA_FILE` and accepts
+`--file path/to/other.json`.
+
 Other commands: `make test`, `make prep` (black, isort, mypy, lint), `make down`.
 
 ### Examples
@@ -26,7 +29,7 @@ Other commands: `make test`, `make prep` (black, isort, mypy, lint), `make down`
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/v1/locations` | All locations: coordinates, operator, country, postal code, EVSE count |
-| `GET /api/v1/locations/<location_reference>` | One location with its EVSEs and connectors|
+| `GET /api/v1/location/<location_reference>` | One location with its EVSEs and connectors|
 
 List query parameters:
 
@@ -36,13 +39,77 @@ List query parameters:
 
 The admin (`/admin`) shows locations, operators and countries.
 
+
 ## Data model
 
-`Operator` and `Country` each have many `Location`s. `Location` -> `EVSE` -> `Connector`.
+```mermaid
+erDiagram
+    Operator ||--o{ Location : "operates"
+    Country  ||--o{ Location : "contains"
+    Location ||--o{ EVSE : "has"
+    EVSE     ||--o{ Connector : "has"
+```
 
-- `location_reference` is the source location `id` (unique, string; UUIDs and integers mix).
-- An EVSE is identified by its source `uid`. `physical_reference` is not unique, so it is only
-  exposed as `physical_identifier`.
+A location holds one or more EVSEs (charge points), and each EVSE holds one or more
+connectors (plugs). Deleting a location removes its EVSEs and connectors (`CASCADE`).
+An operator or country that still has locations cannot be deleted (`PROTECT`).
+
+
+### Operator
+
+| Field | Type | Notes |
+|---|---|---|
+| `reference` | `CharField(64)`, unique | Source `party_id`. Falls back to the operator name, then `UNKNOWN`. |
+
+### Country
+
+| Field | Type | Notes |
+|---|---|---|
+| `reference` | `CharField(10)`, unique | Upper-cased source value, e.g. `GBR`, `NLD`. |
+
+### Location
+
+| Field | Type | Notes |
+|---|---|---|
+| `reference` | `CharField(100)`, unique | Source location `id`. The API lookup key. |
+| `postal_code` | `CharField(20)` | As supplied; may be an empty string. |
+| `operator` | FK to Operator | `PROTECT`, `related_name="locations"` |
+| `country` | FK to Country | `PROTECT`, `related_name="locations"` |
+| `latitude`, `longitude` | `FloatField` | Degrees. Exposed as `coordinates: {lat, lon}`. |
+| `last_updated` | `DateTimeField`, nullable | Source timestamp. |
+| `created_at` | `DateTimeField` | Set on insert. |
+| `updated_at` | `DateTimeField` | Set on every save. |
+
+Default ordering is by `reference`.
+
+### EVSE
+
+| Field | Type | Notes |
+|---|---|---|
+| `location` | FK to Location | `CASCADE`, `related_name="evses"` |
+| `uid` | `CharField(100)` | Source EVSE `uid`. |
+| `physical_identifier` | `CharField(100)` | Source `physical_reference`, or the `uid` if absent. Several EVSEs can share one. |
+| `status` | `CharField(50)`, default `UNKNOWN` | Source value, e.g. `AVAILABLE`, `CHARGING`. |
+
+Unique on (`location`, `uid`). Default ordering is by `uid`.
+
+### Connector
+
+| Field | Type | Notes |
+|---|---|---|
+| `evse` | FK to EVSE | `CASCADE`, `related_name="connectors"` |
+| `standard` | `CharField(50)` | Source value, e.g. `IEC_62196_T2`. |
+| `power` | `PositiveIntegerField`, default 0 | Whole kW. |
+
+Default ordering is by `id`. Connectors have no unique constraint and no source id.
+
+### Design notes
+
+- **Natural keys:** `reference` and `uid` hold the source ids, so loading the same file twice does not duplicate rows (`get_or_create`).
+- **Power:** taken from `max_electric_power`, or derived from voltage x amperage (x sqrt(3) for three-phase AC), then rounded to whole kW. Missing values give 0.
+- **Raw vocabularies:** `status` and `standard` are stored as received, so the API shows source values.
+- **Derived fields:** `number_of_evses` is computed per request with `Count("evses")` and is not stored.
+- **Indexes:** the unique constraints and foreign keys create indexes. Latitude and longitude are not indexed, so `ordering=distance` calculates the distance for every row. That is fine at this size and needs a spatial index later.
 
 ## Assumptions
 
@@ -69,9 +136,14 @@ The admin (`/admin`) shows locations, operators and countries.
 
 ## Advanced: combining `supplementing.json`
 
-1. `load_data` ingests `integrated.json` first (`is_integrated=True`).
-2. For each supplementing record, look for an unlinked integrated location:
-   - within 10 m; if several, decide preference order e.g. the most similar address, then operator, then distance;
-3. Match: copy `access_type` onto the integrated location and remember the `supplementing_id`.
-   No match: store it as a new location with `is_integrated=False`, reference = `supplementing_id`, its own EVSEs and connectors.
+A second file describes the same places with different identifiers, some corrected
+values and a few new locations. It also carries `access_type`. The aim is to
+merge it with the integrated data, show `access_type` on the detail view, and add an
+`is_integrated` flag to both views (`true` only if the location exists in the
+integrated file; unmatched supplementing locations are still shown).
+
+**Proposed approach**
+1. Treat the integrated file as the source of truth and load it first.
+2. For each supplementing record, look among the unlinked integrated locations for candidates within 10 m, ranked by address similarity, operator match, then distance;
+3. On a match, record the link and take `access_type`. Otherwise store the record as its own location with its own EVSEs and `is_integrated=false`.
 4. Integrated locations that never match get `access_type=UNKNOWN`.

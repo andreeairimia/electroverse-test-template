@@ -228,4 +228,4 @@ class TestLocationDetail:
         assert client.get(self.url("missing")).status_code == 404
 
     def test_trailing_slash_is_accepted(self, loaded, client):
-        assert client.get("/api/v1/locations/13184/").status_code == 200
+        assert client.get("/api/v1/location/13184/").status_code == 200

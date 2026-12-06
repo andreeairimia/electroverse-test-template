@@ -41,7 +41,7 @@ class EVSESchema(TypedDict):
 
 
 class LocationSchema(TypedDict):
-    external_id: str
+    reference: str
     postal_code: str
     country_reference: str
     operator_reference: str
@@ -137,8 +137,8 @@ def _evse(evse: Mapping[str, Any]) -> EVSESchema:
 
 def normalise_location(item: Mapping[str, Any]) -> LocationSchema:
     """Map one source location onto our canonical shape."""
-    external_id = _text(item.get("id"))
-    if not external_id:
+    reference = _text(item.get("id"))
+    if not reference:
         raise IngestionError("Location is missing an id")
 
     coordinates = item.get("coordinates") or {}
@@ -151,21 +151,21 @@ def normalise_location(item: Mapping[str, Any]) -> LocationSchema:
     seen: set[str] = set()
     for raw_evse in item.get("evses") or []:
         if not isinstance(raw_evse, Mapping):
-            raise IngestionError(f"Invalid EVSE on location {external_id}")
+            raise IngestionError(f"Invalid EVSE on location {reference}")
 
         evse = _evse(raw_evse)
         if evse["uid"] in seen:
             logger.warning(
                 "Duplicate EVSE uid %s on location %s",
                 evse["uid"],
-                external_id,
+                reference,
             )
             continue
         seen.add(evse["uid"])
         evses.append(evse)
 
     return LocationSchema(
-        external_id=external_id,
+        reference=reference,
         postal_code=_text(item.get("postal_code")),
         country_reference=_country(item.get("country")),
         operator_reference=operator_reference or "UNKNOWN",
@@ -218,7 +218,7 @@ def ingest(path: str | Path):
             )
 
             location, created = Location.objects.get_or_create(
-                external_id=location_obj["external_id"],
+                reference=location_obj["reference"],
                 defaults={
                     "postal_code": location_obj["postal_code"],
                     "country": country,

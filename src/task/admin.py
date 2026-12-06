@@ -37,7 +37,7 @@ class CountryAdmin(OperatorAdmin):
 @admin.register(Location)
 class LocationAdmin(admin.ModelAdmin):
     list_display = (
-        "external_id",
+        "reference",
         "postal_code",
         "operator",
         "country",
@@ -45,7 +45,7 @@ class LocationAdmin(admin.ModelAdmin):
         "updated_at",
     )
     list_filter = ("country", "operator")
-    search_fields = ("external_id", "postal_code")
+    search_fields = ("reference", "postal_code")
     inlines = [EVSEInline]
 
 

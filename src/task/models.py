@@ -30,7 +30,7 @@ class Country(models.Model):
 class Location(models.Model):
     """A charge point location, identified by the source ``id``."""
 
-    external_id = models.CharField(max_length=100, unique=True)
+    reference = models.CharField(max_length=100, unique=True)
     postal_code = models.CharField(max_length=20)
     operator = models.ForeignKey(
         Operator, on_delete=models.PROTECT, related_name="locations"
@@ -45,10 +45,10 @@ class Location(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["external_id"]
+        ordering = ["reference"]
 
     def __str__(self) -> str:
-        return self.external_id
+        return self.reference
 
     @property
     def coordinates(self) -> dict[str, float]:
@@ -78,7 +78,7 @@ class EVSE(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.location.external_id}/{self.uid}"
+        return f"{self.location.reference}/{self.uid}"
 
 
 class Connector(models.Model):

@@ -17,8 +17,15 @@ from src.task.serializers import (
 )
 
 
-class LocationListView(generics.GenericAPIView):
-    """``GET /api/v1/locations`` - every location, summarised."""
+class LocationListView(generics.ListAPIView):
+    """List every location, summarised.
+
+    Query Parameters:
+        `country_reference` - Filter by country code, matched case-insensitively (``nl`` equals ``NL``).
+        `operator_reference` - Filter by perator reference, matched exactly and case-sensitively (``ACV``).
+        `ordering` - Sort by ``created_at``, ``-created_at``, ``updated_at``, ``-updated_at`` or ``distance``.
+        `lat`, `lon` - Origin for ``ordering=distance`` (latitude -90..90, longitude -180..180).
+    """
 
     serializer_class = LocationSummarySerializer
     filter_backends = [DjangoFilterBackend]
@@ -29,25 +36,23 @@ class LocationListView(generics.GenericAPIView):
             number_of_evses=Count("evses")
         )
 
-    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        queryset = self.filter_queryset(self.get_queryset())
-        serializer = self.get_serializer(queryset, many=True)
-        return Response({"locations": serializer.data})
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        response = super().list(request, *args, **kwargs)
+        response.data = {"locations": response.data}
+        return response
 
 
 class LocationDetailView(generics.RetrieveAPIView):
-    """``GET /api/v1/location/<location_reference>`` - one location."""
+    """Return one location with its EVSEs and connectors.
+
+    ``location_reference`` is the location's ``reference`` (the source id).
+    """
 
     serializer_class = LocationDetailSerializer
-    lookup_field = "external_id"
+    lookup_field = "reference"
     lookup_url_kwarg = "location_reference"
 
     def get_queryset(self) -> QuerySet[Location]:
-        return Location.objects.prefetch_related("evses__connectors")
-
-    def get_object(self) -> Location:
-        reference = self.kwargs[self.lookup_url_kwarg or self.lookup_field]
-        location = self.get_queryset().filter(external_id=reference).first()
-        if location is None:
-            raise Http404("Location not found")
-        return location
+        return Location.objects.select_related("operator", "country").prefetch_related(
+            "evses__connectors"
+        )

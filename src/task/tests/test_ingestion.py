@@ -61,7 +61,7 @@ def test_ingest_persists_location_evse_and_connector(source):
     ingest(source(location()))
 
     loc = Location.objects.get()
-    assert (loc.external_id, loc.postal_code) == ("L1", "AB1 2CD")
+    assert (loc.reference, loc.postal_code) == ("L1", "AB1 2CD")
     assert (loc.latitude, loc.longitude) == (50.8, -1.9)
     assert (loc.operator.reference, loc.country.reference) == ("PP", "GBR")
 
@@ -121,7 +121,7 @@ def test_ingest_is_idempotent_and_does_not_update(source):
 def test_invalid_location_is_skipped_without_aborting_the_run(source):
     ingest(source(location(lid=""), location("GOOD")))
 
-    assert list(Location.objects.values_list("external_id", flat=True)) == [
+    assert list(Location.objects.values_list("reference", flat=True)) == [
         "GOOD"
     ]
 

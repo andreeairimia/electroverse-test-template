@@ -64,7 +64,7 @@ class LocationFilter(django_filters.FilterSet):
 
     def order(self, queryset, name, value):
         if value != "distance":
-            return queryset.order_by(value, "external_id")
+            return queryset.order_by(value, "reference")
         lat = self.form.cleaned_data.get("lat")
         lon = self.form.cleaned_data.get("lon")
         if lat is None or lon is None:
@@ -73,4 +73,4 @@ class LocationFilter(django_filters.FilterSet):
             )
         return queryset.annotate(
             distance=distance_km(float(lat), float(lon))
-        ).order_by("distance", "external_id")
+        ).order_by("distance", "reference")
